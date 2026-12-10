@@ -47,6 +47,27 @@ local function ci(palavra: string): string
 	end))
 end
 
+local DICIONARIO = {
+	combat = "Combate", blatant = "Descarado", render = "Visual", visuals = "Visuais",
+	visual = "Visual", utility = "Utilidades", utilities = "Utilidades", world = "Mundo",
+	inventory = "Inventário", minigames = "Minijogos", minigame = "Minijogo",
+	legit = "Legítimo", misc = "Diversos", miscellaneous = "Diversos", main = "Principal",
+	player = "Jogador", players = "Jogadores", movement = "Movimento",
+	settings = "Configurações", setting = "Configuração", config = "Configuração",
+	configs = "Configurações", profiles = "Perfis", profile = "Perfil", friends = "Amigos",
+	targets = "Alvos", teleport = "Teleporte", teleports = "Teleportes", credits = "Créditos",
+	home = "Início", general = "Geral", scripts = "Scripts", game = "Jogo", server = "Servidor",
+	search = "Pesquisar", enabled = "Ativado", disabled = "Desativado", toggle = "Alternar",
+	keybind = "Tecla", reset = "Redefinir", save = "Salvar", load = "Carregar",
+	close = "Fechar", back = "Voltar", extra = "Extras", extras = "Extras", other = "Outros",
+	items = "Itens", tools = "Ferramentas", exploits = "Exploits", exploit = "Exploit",
+}
+
+local function traduzir(s: string): string
+	local limpo = s:match("^%s*(.-)%s*$") or s
+	return DICIONARIO[limpo:lower()] or s
+end
+
 local P_VAPE_VOID = ci("vape") .. "%s*" .. ci("voidware")
 local P_VOID = ci("voidware")
 local P_VW = "%f[%a][Vv][Ww]%f[%A]"
@@ -59,11 +80,52 @@ local function limparTexto(s)
 	r = (r:gsub(P_VAPE_VOID, NOME))
 	r = (r:gsub(P_VOID, NOME))
 	r = (r:gsub(P_VW, "xX"))
+	r = traduzir(r)
 	return r
 end
 
 local BRANCO = Color3.fromRGB(235, 235, 235)
 local CINZA = Color3.fromRGB(60, 60, 60)
+local VERMELHO = Color3.fromRGB(220, 30, 30)
+
+local NOMES_INFO = { information = true, info = true, ["informação"] = true, ["informacao"] = true }
+
+local ocultos = {}
+local function ocultar(g: Instance)
+	if not g:IsA("GuiObject") then
+		return
+	end
+	if g.Visible then
+		g.Visible = false
+	end
+	if not ocultos[g] then
+		ocultos[g] = true
+		g:GetPropertyChangedSignal("Visible"):Connect(function()
+			if g.Visible then
+				g.Visible = false
+			end
+		end)
+	end
+end
+
+local function esconderAba(obj: Instance)
+	local alvo = obj
+	if not obj:IsA("GuiButton") then
+		local p = obj.Parent
+		for _ = 1, 3 do
+			if p and p:IsA("GuiButton") then
+				alvo = p
+				break
+			end
+			p = p and p.Parent
+		end
+		if alvo == obj and obj.Parent and obj.Parent:IsA("GuiObject") and #obj.Parent:GetChildren() <= 4 then
+			alvo = obj.Parent
+		end
+	end
+	ocultar(alvo)
+	ocultar(obj)
+end
 
 local function ehRosa(c: Color3): boolean
 	local h, s, v = c:ToHSV()
@@ -88,12 +150,27 @@ local function aplicar(obj: Instance)
 			if ehRosa(obj.TextColor3) then
 				obj.TextColor3 = BRANCO
 			end
+			local txt = obj.Text
+			if NOMES_INFO[txt:match("^%s*(.-)%s*$"):lower()] then
+				esconderAba(obj)
+			end
+			local n = utf8.len(txt)
+			if n and n >= 1 and n <= 2 and not txt:find("%w") and obj.TextColor3 ~= VERMELHO then
+				obj.TextColor3 = VERMELHO
+			end
 		end
 		if obj:IsA("GuiObject") and ehRosa(obj.BackgroundColor3) then
 			obj.BackgroundColor3 = escurecer(obj.BackgroundColor3)
 		end
-		if (obj:IsA("ImageLabel") or obj:IsA("ImageButton")) and ehRosa(obj.ImageColor3) then
-			obj.ImageColor3 = escurecer(obj.ImageColor3)
+		if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+			if ehRosa(obj.ImageColor3) then
+				obj.ImageColor3 = escurecer(obj.ImageColor3)
+			end
+			local tam = obj.AbsoluteSize
+			if obj.Image ~= "" and obj.Image ~= ICONE and tam.X > 0 and tam.X <= 48 and tam.Y <= 48
+				and obj.ImageColor3 ~= VERMELHO then
+				obj.ImageColor3 = VERMELHO
+			end
 		end
 		if obj:IsA("UIStroke") and ehRosa(obj.Color) then
 			obj.Color = CINZA
@@ -121,6 +198,7 @@ local function observar(obj: Instance)
 	end
 	if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
 		table.insert(props, "ImageColor3")
+		table.insert(props, "AbsoluteSize")
 	end
 	if obj:IsA("UIStroke") or obj:IsA("UIGradient") then
 		table.insert(props, "Color")
