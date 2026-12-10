@@ -1,13 +1,12 @@
 --[[
   xX_Xx hub 99 noites — Loader
   Crédito: tubers93
-----------------------------------------------------------------------------
-
-
-----------------------------------------------------------------------------
-  Para suporte, acesse discord.gg/voidware
-----------------------------------------------------------------------------
 ]]
+
+-- coloque aqui o ID do seu logo, ex: "rbxassetid://123456789" (nil = logo padrão do loader)
+local ICONE = nil
+
+local NOME = "xX_Xx hub 99 noites"
 
 -- MODO DEBUG: defina como true para ativar a saída detalhada de depuração
 local DEBUG_MODE = shared.VoidwareLoadingDebug or false
@@ -18,12 +17,11 @@ local function debugLog(...)
 		local args = { ... }
 		local msg = table.concat(args, " ")
 		warn("[DEBUG] " .. msg)
-		-- Também salva em arquivo, se possível
 		pcall(function()
-			if not isfolder("voidware_debug") then
-				makefolder("voidware_debug")
+			if not isfolder("xx_debug") then
+				makefolder("xx_debug")
 			end
-			local debugFile = "voidware_debug/debug_log.txt"
+			local debugFile = "xx_debug/debug_log.txt"
 			local current = isfile(debugFile) and readfile(debugFile) or ""
 			local timestamp = os.date("%Y-%m-%d %H:%M:%S")
 			writefile(debugFile, current .. string.format("[%s] %s\n", timestamp, msg))
@@ -36,6 +34,175 @@ repeat
 until game:IsLoaded()
 
 debugLog("Script iniciado. ID do jogo: " .. tostring(game.GameId))
+
+----------------------------------------------------------------------------
+-- LIMPEZA DE MARCA + TEMA PRETO (varre a interface do loader e do script)
+----------------------------------------------------------------------------
+local CoreGui = game:GetService("CoreGui")
+local StarterGui = game:GetService("StarterGui")
+
+local function ci(palavra: string): string
+	return (palavra:gsub("%a", function(c)
+		return "[" .. c:upper() .. c:lower() .. "]"
+	end))
+end
+
+local P_VAPE_VOID = ci("vape") .. "%s*" .. ci("voidware")
+local P_VOID = ci("voidware")
+local P_VW = "%f[%a][Vv][Ww]%f[%A]"
+
+local function limparTexto(s)
+	if type(s) ~= "string" then
+		return s
+	end
+	local r = s
+	r = (r:gsub(P_VAPE_VOID, NOME))
+	r = (r:gsub(P_VOID, NOME))
+	r = (r:gsub(P_VW, "xX"))
+	return r
+end
+
+local BRANCO = Color3.fromRGB(235, 235, 235)
+local CINZA = Color3.fromRGB(60, 60, 60)
+
+local function ehRosa(c: Color3): boolean
+	local h, s, v = c:ToHSV()
+	if s < 0.12 or v < 0.15 then
+		return false
+	end
+	return h >= 0.70
+end
+
+local function escurecer(c: Color3): Color3
+	local _, _, v = c:ToHSV()
+	return Color3.fromHSV(0, 0, v * 0.12)
+end
+
+local function aplicar(obj: Instance)
+	pcall(function()
+		if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+			local novo = limparTexto(obj.Text)
+			if novo ~= obj.Text then
+				obj.Text = novo
+			end
+			if ehRosa(obj.TextColor3) then
+				obj.TextColor3 = BRANCO
+			end
+		end
+		if obj:IsA("GuiObject") and ehRosa(obj.BackgroundColor3) then
+			obj.BackgroundColor3 = escurecer(obj.BackgroundColor3)
+		end
+		if (obj:IsA("ImageLabel") or obj:IsA("ImageButton")) and ehRosa(obj.ImageColor3) then
+			obj.ImageColor3 = escurecer(obj.ImageColor3)
+		end
+		if obj:IsA("UIStroke") and ehRosa(obj.Color) then
+			obj.Color = CINZA
+		end
+		if obj:IsA("UIGradient") then
+			for _, k in ipairs(obj.Color.Keypoints) do
+				if ehRosa(k.Value) then
+					obj.Color = ColorSequence.new(Color3.fromRGB(43, 43, 43), Color3.fromRGB(0, 0, 0))
+					break
+				end
+			end
+		end
+	end)
+end
+
+local function observar(obj: Instance)
+	aplicar(obj)
+	local props = {}
+	if obj:IsA("GuiObject") then
+		table.insert(props, "BackgroundColor3")
+	end
+	if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+		table.insert(props, "Text")
+		table.insert(props, "TextColor3")
+	end
+	if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+		table.insert(props, "ImageColor3")
+	end
+	if obj:IsA("UIStroke") or obj:IsA("UIGradient") then
+		table.insert(props, "Color")
+	end
+	for _, p in ipairs(props) do
+		pcall(function()
+			obj:GetPropertyChangedSignal(p):Connect(function()
+				aplicar(obj)
+			end)
+		end)
+	end
+end
+
+local function observarArvore(raiz: Instance)
+	observar(raiz)
+	for _, d in ipairs(raiz:GetDescendants()) do
+		observar(d)
+	end
+	raiz.DescendantAdded:Connect(function(d)
+		task.defer(observar, d)
+	end)
+end
+
+local function iniciarLimpeza()
+	local raizes = {}
+	pcall(function()
+		if gethui then
+			table.insert(raizes, gethui())
+		end
+	end)
+	table.insert(raizes, CoreGui)
+
+	local ignorar = {
+		RobloxGui = true, TopBarApp = true, PlayerList = true, Chat = true,
+		ExperienceChat = true, BubbleChat = true, RobloxPromptGui = true,
+		PurchasePromptApp = true, DevConsoleMaster = true, InGameMenu = true,
+		ScreenshotHud = true, ThemeProvider = true,
+	}
+
+	for _, raiz in ipairs(raizes) do
+		local existentes = {}
+		for _, c in ipairs(raiz:GetChildren()) do
+			existentes[c] = true
+		end
+		raiz.ChildAdded:Connect(function(gui)
+			if existentes[gui] or ignorar[gui.Name] or gui.Name:sub(1, 6) == "Roblox" then
+				return
+			end
+			if gui:IsA("ScreenGui") then
+				task.defer(observarArvore, gui)
+			end
+		end)
+	end
+end
+
+pcall(iniciarLimpeza)
+
+-- limpa o nome também nas notificações do sistema
+pcall(function()
+	if hookmetamethod and newcclosure and getnamecallmethod then
+		local old
+		old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+			local metodo = getnamecallmethod()
+			if metodo == "SetCore" then
+				local args = table.pack(...)
+				if args[1] == "SendNotification" and type(args[2]) == "table" then
+					pcall(function()
+						local n = {}
+						for k, v in pairs(args[2]) do
+							n[k] = type(v) == "string" and limparTexto(v) or v
+						end
+						args[2] = n
+					end)
+				end
+				return old(self, table.unpack(args, 1, args.n))
+			end
+			return old(self, ...)
+		end))
+	end
+end)
+
+----------------------------------------------------------------------------
 
 local meta = {
 	[0] = {
@@ -153,7 +320,6 @@ loaderFile = loaderFile
 
 			if not success then
 				debugLog("HTTP GET FALHOU: " .. tostring(data))
-				debugLog("Erro: " .. tostring(data))
 				return nil
 			end
 
@@ -165,7 +331,7 @@ loaderFile = loaderFile
 				timedFunction(function()
 					if not isfolder("voidware_libraries") then
 						makefolder("voidware_libraries")
-						debugLog("Pasta voidware_libraries criada")
+						debugLog("Pasta de bibliotecas criada")
 					end
 					writefile("voidware_libraries/loader.lua", data)
 					debugLog("Arquivo loader.lua gravado")
@@ -192,7 +358,7 @@ loaderFile = loaderFile
 					function()
 						debugLog("Tentando alternativa: carregar do arquivo...")
 						if not isfolder("voidware_libraries") then
-							debugLog("A pasta voidware_libraries não existe, criando...")
+							debugLog("A pasta de bibliotecas não existe, criando...")
 							makefolder("voidware_libraries")
 						end
 						if not isfile("voidware_libraries/loader.lua") then
@@ -203,7 +369,6 @@ loaderFile = loaderFile
 						debugLog("Lendo loader.lua do arquivo...")
 						local fileContent = readfile("voidware_libraries/loader.lua")
 						debugLog("Arquivo carregado, tamanho: " .. tostring(string.len(fileContent)))
-						debugLog("Prévia do arquivo: " .. string.sub(fileContent, 1, 200) .. "...")
 						local loaded = loadstring(fileContent)
 						if loaded then
 							debugLog("Arquivo carregado com sucesso")
@@ -236,23 +401,10 @@ loaderFile.Colors.Gradient = {
 	ColorSequenceKeypoint.new(1, Color3.fromHex("#000000")),
 }
 
-local stitle = "xX_Xx hub 99 noites"
-local sicon = nil
-pcall(function()
-	if tostring(shared.VOIDWARE_SCRIPT_TYPE) == "99_NIGHTS_7Z" then
-		-- Tema preto também para 99 Noites
-		loaderFile.Colors.Gradient = {
-			ColorSequenceKeypoint.new(0, Color3.fromHex("#2b2b2b")),
-			ColorSequenceKeypoint.new(0.5, Color3.fromHex("#141414")),
-			ColorSequenceKeypoint.new(1, Color3.fromHex("#000000")),
-		}
-		stitle = "xX_Xx hub 99 noites"
-		sicon = "rbxassetid://112092059649589"
-	end
-end)
+local stitle = NOME
 
 debugLog("Criando a instância do loader...")
-local loader = loaderFile:Loader(sicon)
+local loader = loaderFile:Loader(ICONE)
 shared.ACTIVE_LOADER = loader
 
 loader:Connect(function(res)
@@ -304,21 +456,17 @@ else
 		debugLog("Resultado do HTTP GET: sucesso=" .. tostring(success))
 		if not success then
 			debugLog("HTTP GET FALHOU: " .. tostring(scriptContent))
-			debugLog("Erro: " .. tostring(scriptContent))
 		elseif scriptContent == nil or scriptContent == "nil" then
 			debugLog("AVISO: o conteúdo do script é nil ou a string 'nil'!")
-			debugLog("Tipo do conteúdo: " .. type(scriptContent))
-			debugLog("Valor do conteúdo: " .. tostring(scriptContent))
 		else
 			debugLog("Script baixado com sucesso! Tamanho: " .. tostring(string.len(scriptContent)))
-			debugLog("Prévia do script: " .. string.sub(scriptContent, 1, 500) .. "...")
 		end
 
 		if scriptContent == nil or scriptContent == "nil" then
-			loader:Abort("xX_Xx hub 99 noites indisponível na sua região! \n Use uma VPN e execute novamente!")
+			loader:Abort(NOME .. " indisponível na sua região! \n Use uma VPN e execute novamente!")
 			game:GetService("StarterGui"):SetCore("SendNotification", {
-				Title = "xX_Xx hub 99 noites indisponível na sua região",
-				Text = "Use uma VPN e execute o xX_Xx hub 99 noites novamente!",
+				Title = NOME .. " indisponível na sua região",
+				Text = "Use uma VPN e execute o " .. NOME .. " novamente!",
 				Duration = 15,
 			})
 			return
@@ -347,7 +495,7 @@ else
 			end
 			game:GetService("StarterGui"):SetCore("SendNotification", {
 				Title = stitle .. " Erro de carregamento",
-				Text = "Reporte este problema para erchodev#0 \n ou em discord.gg/voidware",
+				Text = "Reporte este problema ao criador do script",
 				Duration = 15,
 			})
 		end)
@@ -370,7 +518,7 @@ else
 				end
 				game:GetService("StarterGui"):SetCore("SendNotification", {
 					Title = stitle .. " Erro no script principal",
-					Text = "Reporte este problema para erchodev#0 \n ou em discord.gg/voidware",
+					Text = "Reporte este problema ao criador do script",
 					Duration = 15,
 				})
 			end)
