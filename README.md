@@ -1,618 +1,674 @@
---[[
-  xX_Xx hub 99 noites — Loader
-  Crédito: tubers93
-]]
+-- xX_Xx hub 99 noites
 
--- coloque aqui o ID do seu logo, ex: "rbxassetid://123456789" (nil = logo padrão do loader)
-local ICONE = nil
+local cr = cloneref or function(x) return x end
+local function S(n) return cr(game:GetService(n)) end
 
-local NOME = "xX_Xx hub 99 noites"
+local Players = S("Players")
+local RunService = S("RunService")
+local UIS = S("UserInputService")
+local TweenService = S("TweenService")
+local StarterGui = S("StarterGui")
+local Lighting = S("Lighting")
+local TeleportService = S("TeleportService")
+local Workspace = S("Workspace")
+local HttpService = S("HttpService")
+local VirtualUser = S("VirtualUser")
 
--- MODO DEBUG: defina como true para ativar a saída detalhada de depuração
-local DEBUG_MODE = shared.VoidwareLoadingDebug or false
+local lp = Players.LocalPlayer
+local NAME = "xX_Xx hub 99 noites"
+local WHATSAPP = "https://chat.whatsapp.com/DZunKk5EcLA0N8y2EMYaEt?s=cl&p=a&iam=2"
 
--- Função auxiliar de debug
-local function debugLog(...)
-	if DEBUG_MODE then
-		local args = { ... }
-		local msg = table.concat(args, " ")
-		warn("[DEBUG] " .. msg)
-		pcall(function()
-			if not isfolder("xx_debug") then
-				makefolder("xx_debug")
-			end
-			local debugFile = "xx_debug/debug_log.txt"
-			local current = isfile(debugFile) and readfile(debugFile) or ""
-			local timestamp = os.date("%Y-%m-%d %H:%M:%S")
-			writefile(debugFile, current .. string.format("[%s] %s\n", timestamp, msg))
-		end)
-	end
+if getgenv and getgenv().XxXxCleanup then
+    pcall(getgenv().XxXxCleanup)
 end
 
-repeat
-	task.wait()
-until game:IsLoaded()
+local alive = true
+local conns = {}
+local guis = {}
 
-debugLog("Script iniciado. ID do jogo: " .. tostring(game.GameId))
-
-----------------------------------------------------------------------------
--- LIMPEZA DE MARCA + TEMA PRETO (varre a interface do loader e do script)
-----------------------------------------------------------------------------
-local CoreGui = game:GetService("CoreGui")
-local StarterGui = game:GetService("StarterGui")
-
-local function ci(palavra: string): string
-	return (palavra:gsub("%a", function(c)
-		return "[" .. c:upper() .. c:lower() .. "]"
-	end))
+local function track(c)
+    conns[#conns + 1] = c
+    return c
 end
 
-local DICIONARIO = {
-	combat = "Combate", blatant = "Descarado", render = "Visual", visuals = "Visuais",
-	visual = "Visual", utility = "Utilidades", utilities = "Utilidades", world = "Mundo",
-	inventory = "Inventário", minigames = "Minijogos", minigame = "Minijogo",
-	legit = "Legítimo", misc = "Diversos", miscellaneous = "Diversos", main = "Principal",
-	player = "Jogador", players = "Jogadores", movement = "Movimento",
-	settings = "Configurações", setting = "Configuração", config = "Configuração",
-	configs = "Configurações", profiles = "Perfis", profile = "Perfil", friends = "Amigos",
-	targets = "Alvos", teleport = "Teleporte", teleports = "Teleportes", credits = "Créditos",
-	home = "Início", general = "Geral", scripts = "Scripts", game = "Jogo", server = "Servidor",
-	search = "Pesquisar", enabled = "Ativado", disabled = "Desativado", toggle = "Alternar",
-	keybind = "Tecla", reset = "Redefinir", save = "Salvar", load = "Carregar",
-	close = "Fechar", back = "Voltar", extra = "Extras", extras = "Extras", other = "Outros",
-	items = "Itens", tools = "Ferramentas", exploits = "Exploits", exploit = "Exploit",
+local function mount(gui)
+    local ok = pcall(function()
+        gui.Parent = (gethui and gethui()) or S("CoreGui")
+    end)
+    if not ok or not gui.Parent then
+        gui.Parent = lp:WaitForChild("PlayerGui")
+    end
+    guis[#guis + 1] = gui
+end
+
+local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local function corner(o, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 8)
+    c.Parent = o
+end
+
+local function notify(text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", { Title = NAME, Text = text, Duration = 5 })
+    end)
+end
+
+local function copyLink()
+    local ok = pcall(function()
+        if setclipboard then
+            setclipboard(WHATSAPP)
+        elseif toclipboard then
+            toclipboard(WHATSAPP)
+        else
+            error("no clipboard")
+        end
+    end)
+    notify(ok and "link do grupo copiado. cola no navegador." or "seu executor não copia links.")
+end
+
+-- helpers de personagem
+local function hum()
+    local c = lp.Character
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+local function root()
+    local c = lp.Character
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+-- estado
+local State = {
+    speed = false, speedVal = 50,
+    fly = false, flyVal = 60,
+    noclip = false,
+    ijump = false,
+    espPlayers = false,
+    espMobs = false,
+    collect = false, range = 25,
+    fullbright = false,
+    antiafk = true,
 }
 
-local function traduzir(s: string): string
-	local limpo = s:match("^%s*(.-)%s*$") or s
-	return DICIONARIO[limpo:lower()] or s
+-- fly
+local function setFly(on)
+    State.fly = on
+    local h, r = hum(), root()
+    if h then h.PlatformStand = on end
+    if not on and r then r.AssemblyLinearVelocity = Vector3.zero end
 end
 
-local P_VAPE_VOID = ci("vape") .. "%s*" .. ci("voidware")
-local P_VOID = ci("voidware")
-local P_VW = "%f[%a][Vv][Ww]%f[%A]"
+track(RunService.Heartbeat:Connect(function()
+    local h, r = hum(), root()
+    if not h or not r then return end
 
-local function limparTexto(s)
-	if type(s) ~= "string" then
-		return s
-	end
-	local r = s
-	r = (r:gsub(P_VAPE_VOID, NOME))
-	r = (r:gsub(P_VOID, NOME))
-	r = (r:gsub(P_VW, "xX"))
-	r = traduzir(r)
-	return r
-end
+    if State.speed and not State.fly then
+        h.WalkSpeed = State.speedVal
+    end
 
-local BRANCO = Color3.fromRGB(235, 235, 235)
-local CINZA = Color3.fromRGB(60, 60, 60)
-local VERMELHO = Color3.fromRGB(220, 30, 30)
+    if State.fly then
+        local cam = Workspace.CurrentCamera
+        local md = h.MoveDirection
+        local vel = Vector3.zero
+        if md.Magnitude > 0 then
+            local look = cam.CFrame.LookVector
+            local flat = Vector3.new(look.X, 0, look.Z)
+            local rightFlat = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+            local f = flat.Magnitude > 0 and md:Dot(flat.Unit) or 0
+            local rt = rightFlat.Magnitude > 0 and md:Dot(rightFlat.Unit) or 0
+            vel = look * f + cam.CFrame.RightVector * rt
+        end
+        local up = 0
+        if UIS:IsKeyDown(Enum.KeyCode.E) or UIS:IsKeyDown(Enum.KeyCode.Space) then up += 1 end
+        if UIS:IsKeyDown(Enum.KeyCode.Q) or UIS:IsKeyDown(Enum.KeyCode.LeftControl) then up -= 1 end
+        r.AssemblyLinearVelocity = (vel + Vector3.new(0, up, 0)) * State.flyVal
+    end
+end))
 
-local NOMES_INFO = { information = true, info = true, ["informação"] = true, ["informacao"] = true }
+track(lp.CharacterAdded:Connect(function()
+    task.wait(1)
+    if State.fly then setFly(true) end
+end))
 
-local ocultos = {}
-local function ocultar(g: Instance)
-	if not g:IsA("GuiObject") then
-		return
-	end
-	if g.Visible then
-		g.Visible = false
-	end
-	if not ocultos[g] then
-		ocultos[g] = true
-		g:GetPropertyChangedSignal("Visible"):Connect(function()
-			if g.Visible then
-				g.Visible = false
-			end
-		end)
-	end
-end
+-- noclip
+track(RunService.Stepped:Connect(function()
+    if not State.noclip then return end
+    local c = lp.Character
+    if not c then return end
+    for _, p in ipairs(c:GetDescendants()) do
+        if p:IsA("BasePart") and p.CanCollide then
+            p.CanCollide = false
+        end
+    end
+end))
 
-local function esconderAba(obj: Instance)
-	local alvo = obj
-	if not obj:IsA("GuiButton") then
-		local p = obj.Parent
-		for _ = 1, 3 do
-			if p and p:IsA("GuiButton") then
-				alvo = p
-				break
-			end
-			p = p and p.Parent
-		end
-		if alvo == obj and obj.Parent and obj.Parent:IsA("GuiObject") and #obj.Parent:GetChildren() <= 4 then
-			alvo = obj.Parent
-		end
-	end
-	ocultar(alvo)
-	ocultar(obj)
-end
+-- pulo infinito
+track(UIS.JumpRequest:Connect(function()
+    if not State.ijump then return end
+    local h = hum()
+    if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+end))
 
-local function ehRosa(c: Color3): boolean
-	local h, s, v = c:ToHSV()
-	if s < 0.12 or v < 0.15 then
-		return false
-	end
-	return h >= 0.70
-end
+-- anti afk
+track(lp.Idled:Connect(function()
+    if not State.antiafk then return end
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end)
+end))
 
-local function escurecer(c: Color3): Color3
-	local _, _, v = c:ToHSV()
-	return Color3.fromHSV(0, 0, v * 0.12)
-end
-
-local function aplicar(obj: Instance)
-	pcall(function()
-		if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
-			local novo = limparTexto(obj.Text)
-			if novo ~= obj.Text then
-				obj.Text = novo
-			end
-			if ehRosa(obj.TextColor3) then
-				obj.TextColor3 = BRANCO
-			end
-			local txt = obj.Text
-			if NOMES_INFO[txt:match("^%s*(.-)%s*$"):lower()] then
-				esconderAba(obj)
-			end
-			local n = utf8.len(txt)
-			if n and n >= 1 and n <= 2 and not txt:find("%w") and obj.TextColor3 ~= VERMELHO then
-				obj.TextColor3 = VERMELHO
-			end
-		end
-		if obj:IsA("GuiObject") and ehRosa(obj.BackgroundColor3) then
-			obj.BackgroundColor3 = escurecer(obj.BackgroundColor3)
-		end
-		if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
-			if ehRosa(obj.ImageColor3) then
-				obj.ImageColor3 = escurecer(obj.ImageColor3)
-			end
-			local tam = obj.AbsoluteSize
-			if obj.Image ~= "" and obj.Image ~= ICONE and tam.X > 0 and tam.X <= 48 and tam.Y <= 48
-				and obj.ImageColor3 ~= VERMELHO then
-				obj.ImageColor3 = VERMELHO
-			end
-		end
-		if obj:IsA("UIStroke") and ehRosa(obj.Color) then
-			obj.Color = CINZA
-		end
-		if obj:IsA("UIGradient") then
-			for _, k in ipairs(obj.Color.Keypoints) do
-				if ehRosa(k.Value) then
-					obj.Color = ColorSequence.new(Color3.fromRGB(43, 43, 43), Color3.fromRGB(0, 0, 0))
-					break
-				end
-			end
-		end
-	end)
-end
-
-local function observar(obj: Instance)
-	aplicar(obj)
-	local props = {}
-	if obj:IsA("GuiObject") then
-		table.insert(props, "BackgroundColor3")
-	end
-	if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
-		table.insert(props, "Text")
-		table.insert(props, "TextColor3")
-	end
-	if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
-		table.insert(props, "ImageColor3")
-		table.insert(props, "AbsoluteSize")
-	end
-	if obj:IsA("UIStroke") or obj:IsA("UIGradient") then
-		table.insert(props, "Color")
-	end
-	for _, p in ipairs(props) do
-		pcall(function()
-			obj:GetPropertyChangedSignal(p):Connect(function()
-				aplicar(obj)
-			end)
-		end)
-	end
-end
-
-local function observarArvore(raiz: Instance)
-	observar(raiz)
-	for _, d in ipairs(raiz:GetDescendants()) do
-		observar(d)
-	end
-	raiz.DescendantAdded:Connect(function(d)
-		task.defer(observar, d)
-	end)
-end
-
-local function iniciarLimpeza()
-	local raizes = {}
-	pcall(function()
-		if gethui then
-			table.insert(raizes, gethui())
-		end
-	end)
-	table.insert(raizes, CoreGui)
-
-	local ignorar = {
-		RobloxGui = true, TopBarApp = true, PlayerList = true, Chat = true,
-		ExperienceChat = true, BubbleChat = true, RobloxPromptGui = true,
-		PurchasePromptApp = true, DevConsoleMaster = true, InGameMenu = true,
-		ScreenshotHud = true, ThemeProvider = true,
-	}
-
-	for _, raiz in ipairs(raizes) do
-		local existentes = {}
-		for _, c in ipairs(raiz:GetChildren()) do
-			existentes[c] = true
-		end
-		raiz.ChildAdded:Connect(function(gui)
-			if existentes[gui] or ignorar[gui.Name] or gui.Name:sub(1, 6) == "Roblox" then
-				return
-			end
-			if gui:IsA("ScreenGui") then
-				task.defer(observarArvore, gui)
-			end
-		end)
-	end
-end
-
-pcall(iniciarLimpeza)
-
--- limpa o nome também nas notificações do sistema
-pcall(function()
-	if hookmetamethod and newcclosure and getnamecallmethod then
-		local old
-		old = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-			local metodo = getnamecallmethod()
-			if metodo == "SetCore" then
-				local args = table.pack(...)
-				if args[1] == "SendNotification" and type(args[2]) == "table" then
-					pcall(function()
-						local n = {}
-						for k, v in pairs(args[2]) do
-							n[k] = type(v) == "string" and limparTexto(v) or v
-						end
-						args[2] = n
-					end)
-				end
-				return old(self, table.unpack(args, 1, args.n))
-			end
-			return old(self, ...)
-		end))
-	end
-end)
-
-----------------------------------------------------------------------------
-
-local meta = {
-	[0] = {
-		title = "Universal",
-		dev = "vwdev/vwrw.lua",
-		script = "https://files.vapevoidware.xyz/VapeVoidware/VWRewrite/" .. (shared.CustomCommit and tostring(
-			shared.CustomCommit
-		) or "master") .. "/NewMainScript.lua",
-	},
-	[2619619496] = {
-		title = "Bedwars",
-		dev = "vwdev/vwrw.lua",
-		script = "https://files.vapevoidware.xyz/VapeVoidware/VWRewrite/" .. (shared.CustomCommit and tostring(
-			shared.CustomCommit
-		) or "main") .. "/NewMainScript.lua",
-	},
-	[7008097940] = {
-		no = true,
-		title = "Ink Game",
-		dev = "vwdev/inkgame.lua",
-		script = "https://files.vapevoidware.xyz/VapeVoidware/VW-Add/" .. (shared.CustomCommit and tostring(
-			shared.CustomCommit
-		) or "main") .. "/inkgame.lua",
-	},
-	[6331902150] = {
-		title = "Forsaken",
-		dev = "vwdev/forsaken.lua",
-		script = "https://files.vapevoidware.xyz/VapeVoidware/VW-Add/" .. (shared.CustomCommit and tostring(
-			shared.CustomCommit
-		) or "main") .. "/forsaken.lua",
-	},
-	[7326934954] = {
-		title = "99 Noites na Floresta",
-		dev = "vwdev/nightsintheforest.lua",
-		script = "https://files.vapevoidware.xyz/VapeVoidware/VW-Add/" .. (shared.CustomCommit and tostring(
-			shared.CustomCommit
-		) or "main") .. "/nightsintheforest.lua",
-	},
+-- fullbright
+local origLight = {
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    FogEnd = Lighting.FogEnd,
+    GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient,
 }
 
-debugLog("Buscando dados do jogo. ID: " .. tostring(game.GameId))
-local data = meta[game.GameId]
-if not data then
-	debugLog("Nenhum dado específico do jogo encontrado, usando Universal")
-	data = meta[0]
-	shared.VAPE_SCRIPTS_DISABLE = true
-else
-	debugLog("Dados do jogo encontrados: " .. tostring(data.title))
+local function applyLight(on)
+    State.fullbright = on
+    if on then
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 1e6
+        Lighting.GlobalShadows = false
+        Lighting.Ambient = Color3.new(1, 1, 1)
+    else
+        for k, v in pairs(origLight) do
+            pcall(function() Lighting[k] = v end)
+        end
+    end
 end
 
-pcall(function()
-	shared.ACTIVE_LOADER:Destroy()
+track(RunService.RenderStepped:Connect(function()
+    if State.fullbright then
+        Lighting.ClockTime = 14
+        Lighting.FogEnd = 1e6
+    end
+end))
+
+-- esp
+local espHolder = Instance.new("ScreenGui")
+espHolder.Name = "XxXxEsp"
+espHolder.ResetOnSpawn = false
+mount(espHolder)
+
+local espObjs = {}
+local espConn
+
+local function removeEsp(m)
+    local o = espObjs[m]
+    if not o then return end
+    pcall(function() o.gui:Destroy() end)
+    if o.hl then pcall(function() o.hl:Destroy() end) end
+    espObjs[m] = nil
+end
+
+local function clearEsp()
+    for m in pairs(espObjs) do removeEsp(m) end
+end
+
+local function addEsp(m, retry)
+    if espObjs[m] or m == lp.Character then return end
+    local isPlayer = Players:GetPlayerFromCharacter(m) ~= nil
+    if isPlayer and not State.espPlayers then return end
+    if not isPlayer and not State.espMobs then return end
+
+    local part = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+    if not part then
+        if not retry then
+            task.delay(0.5, function()
+                if alive and m.Parent then addEsp(m, true) end
+            end)
+        end
+        return
+    end
+
+    local color = isPlayer and Color3.fromRGB(80, 170, 255) or Color3.fromRGB(255, 80, 80)
+
+    local gui = mk("BillboardGui", {
+        Name = "XxXxTag", Adornee = part, AlwaysOnTop = true,
+        Size = UDim2.fromOffset(140, 34), StudsOffset = Vector3.new(0, 3, 0),
+    }, espHolder)
+
+    local label = mk("TextLabel", {
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+        Text = m.Name, TextColor3 = color, TextStrokeTransparency = 0.3,
+        Font = Enum.Font.GothamBold, TextSize = 12,
+    }, gui)
+
+    local hl
+    if isPlayer then
+        hl = mk("Highlight", {
+            Adornee = m, FillTransparency = 0.7, OutlineColor = color, FillColor = color,
+        }, espHolder)
+    end
+
+    espObjs[m] = { gui = gui, label = label, part = part, hl = hl }
+end
+
+local function considerInst(d)
+    if d:IsA("Humanoid") and d.Parent and d.Parent:IsA("Model") then
+        addEsp(d.Parent)
+    end
+end
+
+local function refreshEsp()
+    clearEsp()
+    if espConn then
+        pcall(function() espConn:Disconnect() end)
+        espConn = nil
+    end
+    if State.espPlayers or State.espMobs then
+        for _, d in ipairs(Workspace:GetDescendants()) do
+            considerInst(d)
+        end
+        espConn = Workspace.DescendantAdded:Connect(function(d)
+            task.defer(considerInst, d)
+        end)
+        track(espConn)
+    end
+end
+
+task.spawn(function()
+    while alive do
+        task.wait(0.25)
+        local r = root()
+        for m, o in pairs(espObjs) do
+            if not m:IsDescendantOf(Workspace) or not o.part:IsDescendantOf(Workspace) then
+                removeEsp(m)
+            elseif r then
+                local h = m:FindFirstChildOfClass("Humanoid")
+                local hp = h and (" [" .. math.floor(h.Health) .. "]") or ""
+                o.label.Text = m.Name .. hp .. "\n" .. math.floor((o.part.Position - r.Position).Magnitude) .. "m"
+            end
+        end
+    end
 end)
 
-local timedFunction = function(call, timeout, resFunction, ...)
-	local suc, err
-	local args = {}
-	if call ~= nil and call == true then
-		call = timeout
-		timeout = 5
-		args = { resFunction, ... }
-	end
-	task.spawn(function()
-		suc, err = pcall(function()
-			return call(unpack(args))
-		end)
-	end)
-	timeout = timeout or 5
-	local start = tick()
-	repeat
-		task.wait()
-	until suc ~= nil or tick() - start >= timeout
-	if suc == nil then
-		suc = false
-		err = "TEMPO_ESGOTADO"
-	end
-	if not suc then
-		warn(debug.traceback(err))
-	end
-	if resFunction ~= nil and type(resFunction) == "function" then
-		return resFunction(suc, err)
-	end
-	return suc, err
+-- itens (proximity prompts)
+local prompts = {}
+
+for _, d in ipairs(Workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") then prompts[d] = true end
+end
+track(Workspace.DescendantAdded:Connect(function(d)
+    if d:IsA("ProximityPrompt") then prompts[d] = true end
+end))
+track(Workspace.DescendantRemoving:Connect(function(d)
+    if prompts[d] then prompts[d] = nil end
+end))
+
+local function promptPos(p)
+    local par = p.Parent
+    if not par then return nil end
+    if par:IsA("BasePart") then return par.Position end
+    if par:IsA("Attachment") then return par.WorldPosition end
+    if par:IsA("Model") then return par:GetPivot().Position end
+    return nil
 end
 
-local __def_table = setmetatable({}, {
-	__index = function(self)
-		return self
-	end,
-	__call = function(self)
-		return self
-	end,
-	__newindex = function(self)
-		return self
-	end,
-})
-
-local loaderFile
-if data ~= nil and data.no then
-	loaderFile = __def_table
-end
-
-debugLog("Tentando carregar o arquivo do loader...")
-loaderFile = loaderFile
-	or timedFunction(
-		function()
-			debugLog("Baixando o loader pela URL...")
-			local url =
-				"https://files.vapevoidware.xyz/VapeVoidware/VWExtra/3ec1c4abde539b3587265577e5c3dfe94d2f1b30/libraries/loader.lua"
-			debugLog("URL do loader: " .. url)
-
-			local success, data = pcall(function()
-				return game:HttpGet(url, true)
-			end)
-
-			if not success then
-				debugLog("HTTP GET FALHOU: " .. tostring(data))
-				return nil
-			end
-
-			debugLog("HTTP GET OK! Tamanho dos dados: " .. tostring(string.len(data)))
-			debugLog("Prévia dos dados: " .. string.sub(data, 1, 200) .. "...")
-
-			if data ~= nil and data ~= "nil" then
-				debugLog("Dados válidos, gravando no arquivo...")
-				timedFunction(function()
-					if not isfolder("voidware_libraries") then
-						makefolder("voidware_libraries")
-						debugLog("Pasta de bibliotecas criada")
-					end
-					writefile("voidware_libraries/loader.lua", data)
-					debugLog("Arquivo loader.lua gravado")
-				end, 1)
-				debugLog("Carregando a string do loader...")
-				local loaded = loadstring(data)
-				if loaded then
-					debugLog("String do loader carregada com sucesso")
-					return loaded()
-				else
-					debugLog("FALHA no loadstring: os dados podem ser inválidos")
-					return nil
-				end
-			else
-				debugLog("AVISO: os dados são nil ou a string 'nil'!")
-				return nil
-			end
-		end,
-		5,
-		function(suc, err)
-			debugLog("Resultado da primeira tentativa do loader: sucesso=" .. tostring(suc) .. ", erro=" .. tostring(err))
-			return suc and err
-				or timedFunction(
-					function()
-						debugLog("Tentando alternativa: carregar do arquivo...")
-						if not isfolder("voidware_libraries") then
-							debugLog("A pasta de bibliotecas não existe, criando...")
-							makefolder("voidware_libraries")
-						end
-						if not isfile("voidware_libraries/loader.lua") then
-							debugLog("ERRO: arquivo do loader ausente!")
-							error("arquivo do loader ausente!")
-							return
-						end
-						debugLog("Lendo loader.lua do arquivo...")
-						local fileContent = readfile("voidware_libraries/loader.lua")
-						debugLog("Arquivo carregado, tamanho: " .. tostring(string.len(fileContent)))
-						local loaded = loadstring(fileContent)
-						if loaded then
-							debugLog("Arquivo carregado com sucesso")
-							return loaded()
-						else
-							debugLog("FALHA no loadstring a partir do arquivo")
-							return nil
-						end
-					end,
-					5,
-					function(suc, err)
-						debugLog("Resultado da tentativa alternativa: sucesso=" .. tostring(suc) .. ", erro=" .. tostring(err))
-						return suc and err or __def_table
-					end
-				)
-		end
-	)
-
-debugLog("Verificando se o loaderFile é válido...")
-if loaderFile and type(loaderFile) == "table" and loaderFile.Colors then
-	debugLog("loaderFile é uma tabela válida com a propriedade Colors")
-else
-	debugLog("AVISO: o loaderFile pode ser inválido! Tipo: " .. type(loaderFile))
-end
-
--- Tema preto
-loaderFile.Colors.Gradient = {
-	ColorSequenceKeypoint.new(0, Color3.fromHex("#2b2b2b")),
-	ColorSequenceKeypoint.new(0.5, Color3.fromHex("#141414")),
-	ColorSequenceKeypoint.new(1, Color3.fromHex("#000000")),
-}
-
-local stitle = NOME
-
-debugLog("Criando a instância do loader...")
-local loader = loaderFile:Loader(ICONE)
-shared.ACTIVE_LOADER = loader
-
-loader:Connect(function(res)
-	debugLog("Resultado do loader: " .. tostring(res))
-	if shared.VoidDev then
-		warn(`RESULTADO DO LOADER: {tostring(res)}`)
-	end
-	shared.ACTIVE_LOADER = nil
+local warnedPrompt = false
+task.spawn(function()
+    while alive do
+        task.wait(0.3)
+        if State.collect then
+            local r = root()
+            if r then
+                if not fireproximityprompt then
+                    if not warnedPrompt then
+                        warnedPrompt = true
+                        notify("seu executor não tem fireproximityprompt.")
+                    end
+                else
+                    for p in pairs(prompts) do
+                        if p.Enabled then
+                            local pos = promptPos(p)
+                            if pos and (pos - r.Position).Magnitude <= State.range then
+                                pcall(fireproximityprompt, p)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
 end)
 
-loader:Update("Iniciando...", 0)
-loader:Update("Buscando dados do jogo...", 10)
-
-if data and data.staging and not shared.VoidDev then
-	debugLog("Dados de staging encontrados fora do modo dev, limpando...")
-	data = nil
+local function tpNearestItem()
+    local r = root()
+    if not r then return end
+    local best, bestD
+    for p in pairs(prompts) do
+        if p.Enabled then
+            local pos = promptPos(p)
+            if pos then
+                local d = (pos - r.Position).Magnitude
+                if d > 5 and (not bestD or d < bestD) then
+                    best, bestD = pos, d
+                end
+            end
+        end
+    end
+    if best then
+        r.CFrame = CFrame.new(best + Vector3.new(0, 3, 0))
+    else
+        notify("nenhum item achado.")
+    end
 end
 
-if not data then
-	debugLog("Jogo não suportado detectado!")
-	print(`Jogo não suportado :c`)
-	loader:Abort(`Jogo não suportado :c`)
-	game:GetService("StarterGui"):SetCore("SendNotification", {
-		Title = stitle .. " | Loader",
-		Text = "Jogo não suportado :c",
-		Duration = 15,
-	})
-	return
-else
-	game:GetService("StarterGui"):SetCore("SendNotification", {
-		Title = stitle .. " | Loader",
-		Text = "Carregando para " .. tostring(data.title) .. "...",
-		Duration = 15,
-	})
-	loader:Update(`Preparando {tostring(stitle)} {tostring(data.title)}...`, 40)
-	local res, err
-
-	if shared.VoidDev and data.dev ~= nil and ({ pcall(function()
-		return isfile(data.dev)
-	end) })[2] then
-		debugLog("Usando o arquivo dev: " .. tostring(data.dev))
-		res, err = loadstring(readfile(data.dev))
-	else
-		debugLog("Baixando o script pela URL: " .. tostring(data.script))
-		local success, scriptContent = pcall(function()
-			return game:HttpGet(data.script, true)
-		end)
-
-		debugLog("Resultado do HTTP GET: sucesso=" .. tostring(success))
-		if not success then
-			debugLog("HTTP GET FALHOU: " .. tostring(scriptContent))
-		elseif scriptContent == nil or scriptContent == "nil" then
-			debugLog("AVISO: o conteúdo do script é nil ou a string 'nil'!")
-		else
-			debugLog("Script baixado com sucesso! Tamanho: " .. tostring(string.len(scriptContent)))
-		end
-
-		if scriptContent == nil or scriptContent == "nil" then
-			loader:Abort(NOME .. " indisponível na sua região! \n Use uma VPN e execute novamente!")
-			game:GetService("StarterGui"):SetCore("SendNotification", {
-				Title = NOME .. " indisponível na sua região",
-				Text = "Use uma VPN e execute o " .. NOME .. " novamente!",
-				Duration = 15,
-			})
-			return
-		end
-		debugLog("Tentando o loadstring...")
-		res, err = loadstring(scriptContent)
-		if res then
-			debugLog("loadstring bem-sucedido! Tipo da função: " .. type(res))
-		else
-			debugLog("loadstring FALHOU! Erro: " .. tostring(err))
-		end
-	end
-
-	if type(res) ~= "function" then
-		debugLog("Res não é uma função! Tipo: " .. type(res))
-		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = stitle .. " Erro de carregamento",
-			Text = tostring(res),
-			Duration = 15,
-		})
-		print(`Falha ao carregar {tostring(err)} :c \n Tente novamente mais tarde\n`)
-		loader:Abort(`Falha ao carregar {tostring(err)} :c \n Tente novamente mais tarde\n`)
-		task.delay(0.5, function()
-			if shared.VoidDev then
-				return
-			end
-			game:GetService("StarterGui"):SetCore("SendNotification", {
-				Title = stitle .. " Erro de carregamento",
-				Text = "Reporte este problema ao criador do script",
-				Duration = 15,
-			})
-		end)
-	else
-		debugLog("Executando o script principal...")
-		loader:Update(`Carregando {tostring(stitle)}...`, 60)
-		local suc, err = pcall(res)
-		if not suc then
-			debugLog("Falha na execução do script principal: " .. tostring(err))
-			print(`Erro ao carregar o script principal {tostring(err)} :c \n Tente novamente mais tarde\n`)
-			loader:Abort(`Erro ao carregar o script principal {tostring(err)} :c \n Tente novamente mais tarde\n`)
-			game:GetService("StarterGui"):SetCore("SendNotification", {
-				Title = stitle .. " Erro no script principal",
-				Text = tostring(err),
-				Duration = 15,
-			})
-			task.delay(0.5, function()
-				if shared.VoidDev then
-					return
-				end
-				game:GetService("StarterGui"):SetCore("SendNotification", {
-					Title = stitle .. " Erro no script principal",
-					Text = "Reporte este problema ao criador do script",
-					Duration = 15,
-				})
-			end)
-		else
-			debugLog("Script principal executado com sucesso!")
-			loader:Update(`Finalizando...`, 80)
-			shared.ACTIVE_LOADER = nil
-			loader:Update(`{tostring(stitle)} {tostring(data.title)} carregado com sucesso :D`, 100)
-			task.delay(0.5, function()
-				pcall(function()
-					loader:Destroy()
-				end)
-				debugLog("Loader destruído")
-			end)
-		end
-	end
+-- servidor
+local function rejoin()
+    pcall(function() TeleportService:Teleport(game.PlaceId, lp) end)
 end
 
-debugLog("Script concluído")
+local function serverHop()
+    local req = request or http_request or (syn and syn.request)
+    if not req then notify("executor sem request.") return end
+    local ok, body = pcall(function()
+        return req({
+            Url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100",
+            Method = "GET",
+        }).Body
+    end)
+    if not ok then notify("falhou ao buscar servidores.") return end
+    local ok2, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if not ok2 or not data or not data.data then notify("falhou ao ler servidores.") return end
+    for _, s in ipairs(data.data) do
+        if s.id ~= game.JobId and s.playing < s.maxPlayers then
+            pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, s.id, lp) end)
+            return
+        end
+    end
+    notify("nenhum servidor livre.")
+end
+
+-- limpeza
+local function cleanup()
+    alive = false
+    pcall(function() setFly(false) end)
+    local h = hum()
+    if h then pcall(function() h.WalkSpeed = 16 end) end
+    pcall(function() applyLight(false) end)
+    clearEsp()
+    for _, c in ipairs(conns) do
+        pcall(function() c:Disconnect() end)
+    end
+    conns = {}
+    for _, g in ipairs(guis) do
+        pcall(function() g:Destroy() end)
+    end
+    guis = {}
+end
+
+if getgenv then getgenv().XxXxCleanup = cleanup end
+
+-- intro
+local function playIntro()
+    local gui = mk("ScreenGui", {
+        Name = "XxXxIntro", IgnoreGuiInset = true, ResetOnSpawn = false, DisplayOrder = 999999,
+    })
+    mount(gui)
+
+    local bg = mk("Frame", {
+        Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
+    }, gui)
+
+    local title = mk("TextLabel", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromScale(0.9, 0.3), BackgroundTransparency = 1,
+        Text = "xX_Xx hub 99 noites", TextColor3 = Color3.new(1, 1, 1),
+        TextScaled = true, Font = Enum.Font.GothamBlack, TextTransparency = 1,
+    }, bg)
+
+    local fadeIn = TweenService:Create(title, TweenInfo.new(1), { TextTransparency = 0 })
+    fadeIn:Play()
+    fadeIn.Completed:Wait()
+    task.wait(2.5)
+
+    local fadeText = TweenService:Create(title, TweenInfo.new(0.8), { TextTransparency = 1 })
+    local fadeBg = TweenService:Create(bg, TweenInfo.new(0.8), { BackgroundTransparency = 1 })
+    fadeText:Play()
+    fadeBg:Play()
+    fadeBg.Completed:Wait()
+    gui:Destroy()
+end
+
+-- menu
+local WHITE = Color3.new(1, 1, 1)
+local GREEN = Color3.fromRGB(37, 211, 102)
+local GREY = Color3.fromRGB(60, 60, 60)
+local ROW = Color3.fromRGB(32, 32, 32)
+
+local function buildMenu()
+    local gui = mk("ScreenGui", { Name = "XxXxMenu", ResetOnSpawn = false, DisplayOrder = 100 })
+    mount(gui)
+
+    local main = mk("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(330, 360), BackgroundColor3 = Color3.fromRGB(18, 18, 18),
+        BorderSizePixel = 0,
+    }, gui)
+    corner(main, 10)
+
+    local top = mk("Frame", {
+        Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Color3.fromRGB(28, 28, 28),
+        BorderSizePixel = 0,
+    }, main)
+    corner(top, 10)
+
+    mk("TextLabel", {
+        Size = UDim2.new(1, -50, 1, 0), Position = UDim2.fromOffset(10, 0),
+        BackgroundTransparency = 1, Text = NAME, TextColor3 = WHITE,
+        Font = Enum.Font.GothamBold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left,
+    }, top)
+
+    local closeBtn = mk("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0),
+        Size = UDim2.fromOffset(26, 24), BackgroundColor3 = Color3.fromRGB(200, 60, 60),
+        Text = "X", TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextSize = 14,
+        BorderSizePixel = 0,
+    }, top)
+    corner(closeBtn, 6)
+    closeBtn.MouseButton1Click:Connect(cleanup)
+
+    -- arrastar
+    local dragging, dragStart, startPos
+    top.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = i.Position
+            startPos = main.Position
+        end
+    end)
+    track(UIS.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local d = i.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+    track(UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+
+    -- botão flutuante pra esconder/mostrar
+    local float = mk("TextButton", {
+        Position = UDim2.fromOffset(10, 100), Size = UDim2.fromOffset(44, 44),
+        BackgroundColor3 = Color3.fromRGB(18, 18, 18), Text = "xX", TextColor3 = WHITE,
+        Font = Enum.Font.GothamBlack, TextSize = 16, BorderSizePixel = 0,
+    }, gui)
+    corner(float, 22)
+    float.MouseButton1Click:Connect(function() main.Visible = not main.Visible end)
+
+    -- abas
+    local tabBar = mk("Frame", {
+        Position = UDim2.fromOffset(6, 40), Size = UDim2.new(1, -12, 0, 28), BackgroundTransparency = 1,
+    }, main)
+    local tl = Instance.new("UIListLayout")
+    tl.FillDirection = Enum.FillDirection.Horizontal
+    tl.Padding = UDim.new(0, 4)
+    tl.Parent = tabBar
+
+    local pageHolder = mk("Frame", {
+        Position = UDim2.fromOffset(6, 74), Size = UDim2.new(1, -12, 1, -80), BackgroundTransparency = 1,
+    }, main)
+
+    local pages, tabs = {}, {}
+    local function newPage(name)
+        local btn = mk("TextButton", {
+            Size = UDim2.new(0.25, -3, 1, 0), BackgroundColor3 = GREY, Text = name,
+            TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0,
+        }, tabBar)
+        corner(btn, 6)
+
+        local page = mk("ScrollingFrame", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            CanvasSize = UDim2.new(), Visible = false,
+        }, pageHolder)
+        local ll = Instance.new("UIListLayout")
+        ll.Padding = UDim.new(0, 6)
+        ll.Parent = page
+
+        pages[name], tabs[name] = page, btn
+        btn.MouseButton1Click:Connect(function()
+            for n, p in pairs(pages) do
+                p.Visible = (n == name)
+                tabs[n].BackgroundColor3 = (n == name) and GREEN or GREY
+                tabs[n].TextColor3 = (n == name) and Color3.new(0, 0, 0) or WHITE
+            end
+        end)
+        return page
+    end
+
+    local function addToggle(page, text, default, cb)
+        local b = mk("TextButton", {
+            Size = UDim2.new(1, -6, 0, 34), BackgroundColor3 = ROW, Text = "",
+            AutoButtonColor = false, BorderSizePixel = 0,
+        }, page)
+        corner(b, 8)
+        mk("TextLabel", {
+            Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(10, 0),
+            BackgroundTransparency = 1, Text = text, TextColor3 = WHITE,
+            Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+        }, b)
+        local track_ = mk("Frame", {
+            AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
+            Size = UDim2.fromOffset(34, 18), BackgroundColor3 = GREY, BorderSizePixel = 0,
+        }, b)
+        corner(track_, 9)
+        local knob = mk("Frame", {
+            Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(2, 2),
+            BackgroundColor3 = WHITE, BorderSizePixel = 0,
+        }, track_)
+        corner(knob, 7)
+
+        local on = default
+        local function render()
+            track_.BackgroundColor3 = on and GREEN or GREY
+            knob.Position = on and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2)
+        end
+        render()
+        b.MouseButton1Click:Connect(function()
+            on = not on
+            render()
+            cb(on)
+        end)
+    end
+
+    local function addInput(page, text, default, cb)
+        local row = mk("Frame", {
+            Size = UDim2.new(1, -6, 0, 34), BackgroundColor3 = ROW, BorderSizePixel = 0,
+        }, page)
+        corner(row, 8)
+        mk("TextLabel", {
+            Size = UDim2.new(1, -90, 1, 0), Position = UDim2.fromOffset(10, 0),
+            BackgroundTransparency = 1, Text = text, TextColor3 = WHITE,
+            Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+        }, row)
+        local box = mk("TextBox", {
+            AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
+            Size = UDim2.fromOffset(70, 24), BackgroundColor3 = GREY, Text = tostring(default),
+            TextColor3 = WHITE, Font = Enum.Font.Gotham, TextSize = 13, ClearTextOnFocus = false,
+            BorderSizePixel = 0,
+        }, row)
+        corner(box, 6)
+        box.FocusLost:Connect(function()
+            local n = tonumber(box.Text)
+            if n then
+                cb(n)
+            else
+                box.Text = tostring(default)
+            end
+        end)
+    end
+
+    local function addButton(page, text, cb, color)
+        local b = mk("TextButton", {
+            Size = UDim2.new(1, -6, 0, 34), BackgroundColor3 = color or ROW, Text = text,
+            TextColor3 = (color == GREEN) and Color3.new(0, 0, 0) or WHITE,
+            Font = Enum.Font.GothamBold, TextSize = 13, BorderSizePixel = 0,
+        }, page)
+        corner(b, 8)
+        b.MouseButton1Click:Connect(cb)
+    end
+
+    -- aba: player
+    local pPlayer = newPage("player")
+    addToggle(pPlayer, "velocidade", false, function(v)
+        State.speed = v
+        if not v then
+            local h = hum()
+            if h then h.WalkSpeed = 16 end
+        end
+    end)
+    addInput(pPlayer, "valor da velocidade", State.speedVal, function(n) State.speedVal = math.clamp(n, 1, 300) end)
+    addToggle(pPlayer, "voar (E sobe, Q desce)", false, setFly)
+    addInput(pPlayer, "velocidade do voo", State.flyVal, function(n) State.flyVal = math.clamp(n, 1, 300) end)
+    addToggle(pPlayer, "noclip", false, function(v) State.noclip = v end)
+    addToggle(pPlayer, "pulo infinito", false, function(v) State.ijump = v end)
+
+    -- aba: visual
+    local pVisual = newPage("visual")
+    addToggle(pVisual, "esp jogadores", false, function(v)
+        State.espPlayers = v
+        refreshEsp()
+    end)
+    addToggle(pVisual, "esp mobs / npcs", false, function(v)
+        State.espMobs = v
+        refreshEsp()
+    end)
+    addToggle(pVisual, "fullbright (sem escuro)", false, applyLight)
+
+    -- aba: farm
+    local pFarm = newPage("farm")
+    addToggle(pFarm, "auto coletar perto", false, function(v) State.collect = v end)
+    addInput(pFarm, "alcance (studs)", State.range, function(n) State.range = math.clamp(n, 5, 200) end)
+    addButton(pFarm, "ir pro item mais perto", tpNearestItem)
+
+    -- aba: misc
+    local pMisc = newPage("misc")
+    addButton(pMisc, "entrar no grupo do zap", copyLink, GREEN)
+    addToggle(pMisc, "anti afk", true, function(v) State.antiafk = v end)
+    addButton(pMisc, "rejoin", rejoin)
+    addButton(pMisc, "trocar de servidor", serverHop)
+
+    -- abre na primeira aba
+    pages["player"].Visible = true
+    tabs["player"].BackgroundColor3 = GREEN
+    tabs["player"].TextColor3 = Color3.new(0, 0, 0)
+end
+
+playIntro()
+buildMenu()
