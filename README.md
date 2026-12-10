@@ -2,10 +2,7 @@
   xX_Xx hub 99 noites — Loader
   Crédito: tubers93
 ----------------------------------------------------------------------------
-  IMPORTANTE:
-  Você deve copiar e usar o script COMPLETO abaixo. NÃO clique no link.:
 
-  loadstring(game:HttpGet("https://files.vapevoidware.xyz/VapeVoidware/VW-Add/main/loader.lua", true))()
 
 ----------------------------------------------------------------------------
   Para suporte, acesse discord.gg/voidware
